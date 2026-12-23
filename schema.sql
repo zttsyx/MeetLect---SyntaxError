@@ -1,0 +1,12 @@
+DROP DATABASE IF EXISTS meetlect;
+CREATE DATABASE meetlect; USE meetlect;
+CREATE TABLE user(username VARCHAR(30) PRIMARY KEY, password CHAR(64) NOT NULL, fullName VARCHAR(100) NOT NULL);
+CREATE TABLE student(username VARCHAR(30) PRIMARY KEY, matric VARCHAR(20), programme VARCHAR(100), FOREIGN KEY(username) REFERENCES user(username));
+CREATE TABLE lecturer(username VARCHAR(30) PRIMARY KEY, department VARCHAR(60), FOREIGN KEY(username) REFERENCES user(username));
+CREATE TABLE consultationslot(slotID INT AUTO_INCREMENT PRIMARY KEY, lecturer_username VARCHAR(30) NOT NULL, date DATE, time TIME, venue VARCHAR(100), duration INT, consultationType VARCHAR(20), availabilityStatus BOOLEAN DEFAULT TRUE, capacity INT, FOREIGN KEY(lecturer_username) REFERENCES lecturer(username));
+CREATE TABLE consultationrequest(requestID INT AUTO_INCREMENT PRIMARY KEY, slotID INT, student_username VARCHAR(30), lecturer_username VARCHAR(30), consultationType VARCHAR(20), requestStatus VARCHAR(20) DEFAULT 'Pending', note VARCHAR(600), FOREIGN KEY(slotID) REFERENCES consultationslot(slotID), FOREIGN KEY(student_username) REFERENCES student(username), FOREIGN KEY(lecturer_username) REFERENCES lecturer(username));
+CREATE TABLE attachment(attachmentID INT AUTO_INCREMENT PRIMARY KEY, requestID INT, fileName VARCHAR(200), filePath VARCHAR(300), FOREIGN KEY(requestID) REFERENCES consultationrequest(requestID));
+INSERT INTO user VALUES('student1',SHA2('pass123',256),'Nur Aisyah Binti Rahman'),('lecturer1',SHA2('pass123',256),'Dr. Tan Wei Ling');
+INSERT INTO student VALUES('student1','304812','Bachelor in Linguistics and Information Technology');
+INSERT INTO lecturer VALUES('lecturer1','Computer Science');
+INSERT INTO consultationslot(lecturer_username,date,time,venue,duration,consultationType,capacity) VALUES('lecturer1',CURDATE()+INTERVAL 7 DAY,'10:00','Room B2-05',60,'Face-to-Face',1);
