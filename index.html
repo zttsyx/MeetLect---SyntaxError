@@ -1,0 +1,129 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MeetLect</title>
+<style>
+*{box-sizing:border-box;font-family:'Segoe UI',sans-serif}body{margin:0;display:flex;min-height:100vh;background:#eef2fd;color:#0b1250}
+nav{width:210px;background:#2447ad;color:#fff;padding:18px 10px;flex-shrink:0}nav h2{display:flex;align-items:center;gap:6px;font-size:20px;margin:0 0 20px}nav h2 img{width:42px;border-radius:8px}
+nav a{display:block;padding:12px;border-radius:8px;cursor:pointer;margin-bottom:4px}nav a.on{background:#4a6bd0}
+main{flex:1;padding:24px;min-width:0}h1{margin:0}p.sub{color:#566;margin:4px 0 16px}
+.card{background:#fff;border:1px solid #d5ddf5;border-radius:12px;padding:14px;margin-bottom:10px}
+.row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.row>*{flex:1}.row>.fit{flex:0 0 auto}
+input,select,textarea{width:100%;padding:11px;border:1px solid #c8d2f0;border-radius:8px;margin:4px 0 10px;background:#fff}
+button{padding:10px 18px;border-radius:8px;border:1px solid #2450c0;background:#2450c0;color:#fff;cursor:pointer;font-weight:600}
+button.alt{background:#fff;color:#2450c0}button.red{background:#e53e44;border-color:#e53e44}button.green{background:#0a9b78;border-color:#0a9b78}
+.chip{border-radius:20px;margin:0 6px 12px 0}.badge{display:inline-block;padding:4px 12px;border-radius:12px;font-size:12px;background:#dbe8ff}
+.Pending{background:#fff0c8}.Approved{background:#d8f3e3}.Rejected,.Cancelled{background:#fde1e1}
+.top{text-align:right;margin-bottom:12px;cursor:pointer}.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;align-items:start}
+.login{display:grid;grid-template-columns:1fr 1fr;max-width:920px;margin:6vh auto;padding:0;overflow:hidden}.login>div{padding:48px}.hero{background:#e5ecfd;text-align:center}.hero img{width:100%;mix-blend-mode:multiply}
+.logout{position:fixed;right:20px;bottom:20px}
+@media(max-width:700px){body{display:block}nav{width:auto}.login{grid-template-columns:1fr}}
+</style></head><body><nav id="nav"></nav><main id="main"></main>
+<script>
+const $=id=>document.getElementById(id), esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+let me, role='Student', data=[], dept='All';
+async function api(path,body){
+  const r=await fetch(path,body?{method:'POST',body:new URLSearchParams(body)}:{});
+  const j=await r.json();
+  if(!r.ok){alert(j.error);if(r.status==401)loginPage();throw j.error}
+  return j;
+}
+function nav(items,on){
+  $('nav').innerHTML='<h2><img src="/logo/logo.png">MeetLect</h2>'+items.map(i=>`<a class="${i==on?'on':''}" onclick="go('${i}')">${i}</a>`).join('');
+}
+function go(p){
+  const pages={'Log In':loginPage,'Homepage':home,'Available Slots':home,'My Requests':mine,'Create Slot':create,'Requests':requests,'Consultation Requests':requests};
+  if(p=='Dashboard')return me.role=='Student'?home():create();
+  if(pages[p])pages[p]();else alert(p=='About'?'MeetLect: Student Consultation Booking System':p+' is not part of Version 1.');
+}
+const top_=()=>`<div class="top" onclick="if(confirm('Log out?'))logout()">👤 ${esc(me.name)} ⌄</div>`;
+const out='<button class="red logout" onclick="logout()">⦸ Logout</button>';
+async function logout(){await api('/logout',{});loginPage()}
+function loginPage(){
+  nav(['Log In','About'],'Log In');
+  $('main').innerHTML=`<div class="card login"><div class="hero"><img src="/logo/login.png"><h1>Welcome to MeetLect</h1><p class="sub">Book and manage consultation sessions with ease.</p></div>
+  <div><h1>Log In</h1><p class="sub">Access your account to continue</p><div class="row"><button id="Student" onclick="pick('Student')">🎓 Student</button><button id="Lecturer" onclick="pick('Lecturer')">💼 Lecturer</button></div>
+  <br><input id="u" placeholder="👤  Username"><div class="row"><input id="pw" type="password" placeholder="🔒  Password"><button class="alt fit" onclick="pw.type=pw.type=='text'?'password':'text'">👁</button></div>
+  <button style="width:100%" onclick="login()">Log In</button><p class="sub" align="center">or<br><br>Need help? <a href="mailto:support@meetlect.example">Contact support</a></p></div></div>`;
+  pick(role);
+}
+function pick(r){role=r;for(const i of ['Student','Lecturer'])$(i).className=i==r?'':'alt'}
+async function login(){me=await api('/login',{username:$('u').value,password:$('pw').value,role});go(me.role=='Student'?'Homepage':'Create Slot')}
+const day=d=>new Date(d+'T00:00').toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric',weekday:'short'});
+const when=s=>{const[h,m]=s.time.split(':'),e=+h*60+ +m+s.duration;return `📅 ${day(s.date)}<br>🕘 ${h}:${m} – ${String(e/60|0).padStart(2,'0')}:${String(e%60).padStart(2,'0')}<br>📍 ${esc(s.venue)}`};
+
+async function home(){
+  data=await api('/slots');dept='All';
+  nav(['Homepage','My Requests','Profile'],'Homepage');
+  $('main').innerHTML=top_()+`<div class="row"><input id="q" placeholder="🔍 Search by lecturer, date or subject..." oninput="showList()"><input class="fit" style="width:170px" type="date" id="d" title="All Dates" onchange="showList()"><select class="fit" style="width:170px" id="t" onchange="showList()"><option value="">All Types</option><option>Face-to-Face</option><option>Online</option></select></div>
+  <h1>Available Consultation</h1><p class="sub">Browse through the available consultation slots below.</p>
+  ${['All','Computer Science','Mathematics','Data Science','Others'].map(c=>`<button class="chip alt" onclick="dept='${c}';showList()">${c}</button>`).join('')}<div id="list"></div>`;
+  showList();
+}
+function showList(){
+  const main3=['Computer Science','Mathematics','Data Science'];
+  $('list').innerHTML=data.filter(s=>(s.fullName+s.department+day(s.date)).toLowerCase().includes($('q').value.toLowerCase())&&(!$('d').value||s.date==$('d').value)&&(!$('t').value||s.consultationType==$('t').value)&&(dept=='All'||(dept=='Others'?!main3.includes(s.department):s.department==dept)))
+  .map(s=>`<div class="card row"><div>👤 <b>${esc(s.fullName)}</b><br>${esc(s.department)}</div><div>${when(s)}</div><div><span class="badge">${s.consultationType}</span></div><button class="fit" onclick="book(${s.slotID})">View Details ›</button></div>`).join('')||'<p>No available slots.</p>';
+}
+function book(id){
+  const s=data.find(x=>x.slotID==id);
+  $('main').innerHTML=top_()+`<a href="#" onclick="home()">← Back to Homepage</a><h1>Request Consultation</h1><p class="sub">Submit a consultation request for the selected slot.</p>
+  <div class="card row"><div>👤 <b>${esc(s.fullName)}</b><br>${esc(s.department)}</div><div>${when(s)}<br>${s.consultationType}</div></div>
+  <b>Consultation Focus *</b><select id="focus"><option value="">Select consultation focus</option><option>Academic Advice</option><option>Project Guidance</option><option>Others</option></select>
+  <b>Additional Note (Optional)</b><textarea id="note" rows="4" maxlength="500" placeholder="Enter any additional notes..." oninput="n.textContent=value.length"></textarea><div align="right"><span id="n">0</span>/500</div>
+  <b>Attach Relevant Documents (Optional)</b><div class="card" style="border-style:dashed;text-align:center" ondragover="event.preventDefault()" ondrop="event.preventDefault();file.files=event.dataTransfer.files">☁️ Drag and drop files here, or browse<input type="file" id="file" accept=".pdf,.doc,.docx,.png,.jpg"><small>Supported formats: PDF, DOC, DOCX, PNG, JPG (Max 5MB)</small></div>
+  <div align="right"><button class="alt" onclick="home()">Cancel</button> <button onclick="submit(${id})">➤ Submit Request</button></div>`;
+}
+async function submit(slotID){
+  if(!$('focus').value)return alert('Please select a consultation focus.');
+  const body={slotID,note:$('focus').value+'\n'+$('note').value}, f=$('file').files[0];
+  if(f){
+    if(f.size>5e6)return alert('File must be 5MB or less.');
+    body.fileName=f.name;
+    body.fileData=await new Promise(done=>{const r=new FileReader();r.onload=()=>done(r.result.split(',')[1]||'');r.readAsDataURL(f)});
+  }
+  await api('/book',body);alert('Consultation request submitted successfully.');mine();
+}
+async function mine(){
+  data=await api('/myrequests');
+  nav(['Dashboard','Available Slots','My Requests'],'My Requests');
+  const n=s=>data.filter(r=>r.requestStatus==s).length;
+  $('main').innerHTML=`<button class="alt" style="float:right" onclick="home()">← Back to Dashboard</button><h1>My Requests</h1><p class="sub">Track your consultation requests</p>
+  <div class="row">${[['Total',data.length],['Pending',n('Pending')],['Approved',n('Approved')],['Rejected',n('Rejected')]].map(c=>`<div class="card" align="center"><h1>${c[1]}</h1>${c[0]}</div>`).join('')}</div>
+  <div class="row"><input id="q" placeholder="Search lecturer..." oninput="cards()"><select class="fit" style="width:160px" id="st" onchange="cards()"><option value="">All Status</option><option>Pending</option><option>Approved</option><option>Rejected</option><option>Cancelled</option></select><select class="fit" style="width:160px" id="o" onchange="cards()"><option>Newest First</option><option>Oldest First</option></select></div><div class="cols" id="cols"></div>`+out;
+  cards();
+}
+function cards(){
+  const rows=data.filter(r=>r.fullName.toLowerCase().includes($('q').value.toLowerCase())&&(!$('st').value||r.requestStatus==$('st').value)).sort((a,b)=>($('o').value=='Newest First'?-1:1)*(a.date+a.time).localeCompare(b.date+b.time));
+  $('cols').innerHTML=[['Pending',['Pending']],['Approved',['Approved']],['Rejected / Cancelled',['Rejected','Cancelled']]].map(([t,s])=>`<div><h3>${t}</h3>${rows.filter(r=>s.includes(r.requestStatus)).map(r=>`<div class="card"><span class="badge ${r.requestStatus}">${r.requestStatus}</span><br><b>${esc(r.fullName)}</b><br>${when(r)}${r.requestStatus=='Pending'?`<br><br><button class="alt" style="width:100%;color:#b22;border-color:#b22" onclick="cancelReq(${r.requestID})">Cancel Request</button>`:''}</div>`).join('')}</div>`).join('');
+}
+async function cancelReq(id){if(confirm('Cancel this consultation?')){await api('/cancel',{id});alert('Consultation cancelled.');mine()}}
+
+let type='Face-to-Face';
+async function create(){
+  const slots=await api('/myslots');type='Face-to-Face';
+  nav(['Dashboard','Create Slot','Requests','My Schedule'],'Create Slot');
+  $('main').innerHTML=`<button class="alt" style="float:right" onclick="create()">← Back to Dashboard</button><h1>Create Slot</h1><p class="sub">Set your consultation time for students</p>
+  <div class="card"><h3>+ New Consultation Slot</h3><div class="row"><div>Date<input type="date" id="date"></div><div>Start Time<input type="time" id="start"></div><div>End Time<input type="time" id="end"></div><div>Capacity<input type="number" id="cap" value="1" min="1"></div></div>
+  Consultation Type<div class="row"><button id="f2f" onclick="setType('Face-to-Face')">📍 Face-to-Face</button><button id="on" class="alt" onclick="setType('Online')">💻 Online</button></div><br>Location<input id="venue" placeholder="e.g. Room B2-05"><button style="width:100%" onclick="publish()">Publish Slot</button></div>
+  <h3>Slot List</h3><div class="cols">${slots.map(s=>`<div class="card"><span class="badge">${s.availabilityStatus?'Available':'Full'}</span><br>${when(s)}<br>${s.capacity} student(s)</div>`).join('')}</div>`+out;
+}
+function setType(t){type=t;$('f2f').className=t=='Online'?'alt':'';$('on').className=t=='Online'?'':'alt'}
+async function publish(){
+  await api('/create',{date:$('date').value,start:$('start').value,end:$('end').value,capacity:$('cap').value,type,venue:$('venue').value});
+  alert('Consultation slot created.');create();
+}
+async function requests(){
+  data=await api('/pending');
+  nav(['Dashboard','Create Slot','Requests','Consultation Requests','Track Upcoming Schedule','My Schedule'],'Consultation Requests');
+  $('main').innerHTML=top_()+`<h1>Consultation Requests</h1><p class="sub">Review and manage pending consultation booking requests from students.</p>
+  <div class="cols"><div class="card"><button class="alt" style="float:right" onclick="requests()">⟳</button><h3>Pending Requests (${data.length})</h3>${data.map((r,i)=>`<div class="card" style="cursor:pointer" onclick="detail(${i})"><span class="badge Pending" style="float:right">Pending</span><b>${esc(r.fullName)}</b><br>Matric No: ${esc(r.matric)}<br>${when(r)}</div>`).join('')||'No pending consultation requests.'}</div><div class="card" id="det"><h3>Request Details</h3></div></div>`;
+  if(data.length)detail(0);
+}
+function detail(i){
+  const r=data[i],[focus,...msg]=r.note.split('\n');
+  $('det').innerHTML=`<span class="badge Pending" style="float:right">Pending</span><h3>Request Details</h3><h4>Student Information</h4>Name : ${esc(r.fullName)}<br>Matric Number : ${esc(r.matric)}<br>Programme : ${esc(r.programme)}
+  <h4>Consultation Details</h4>${when(r)}<br>Type : ${r.consultationType}<br>Purpose : ${esc(focus)}
+  <h4>Attached Files</h4>${r.attachmentID?`<a href="/file?id=${r.attachmentID}">⬇ ${esc(r.fileName)}</a>`:'No attached files.'}
+  <h4>Student Message</h4><div class="card">${esc(msg.join(' '))||'-'}</div><div align="right"><button class="green" onclick="decide('approve',${r.requestID})">✓ Approve</button> <button class="red" onclick="decide('reject',${r.requestID})">✕ Reject</button></div>`;
+}
+async function decide(a,id){await api('/'+a,{id});alert('Request '+(a=='approve'?'Approved':'Rejected')+'.');requests()}
+loginPage();
+</script></body></html>
