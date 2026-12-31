@@ -13,30 +13,43 @@ button.alt{background:#fff;color:#2450c0}button.red{background:#e53e44;border-co
 .Pending{background:#fff0c8}.Approved{background:#d8f3e3}.Rejected,.Cancelled{background:#fde1e1}
 .top{text-align:right;margin-bottom:12px;cursor:pointer}.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;align-items:start}
 .login{display:grid;grid-template-columns:1fr 1fr;max-width:920px;margin:6vh auto;padding:0;overflow:hidden}.login>div{padding:48px}.hero{background:#e5ecfd;text-align:center}.hero img{width:100%;mix-blend-mode:multiply}
+dialog{border:0;border-radius:14px;padding:24px;width:340px;text-align:center;color:#0b1250;box-shadow:0 10px 40px #0005}dialog::backdrop{background:#0b125066}.week{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}.week>div{background:#fff;border:1px solid #d5ddf5;min-height:70px;padding:4px;font-size:12px;overflow:hidden}
 .logout{position:fixed;right:20px;bottom:20px}
 @media(max-width:700px){body{display:block}nav{width:auto}.login{grid-template-columns:1fr}}
 </style></head><body><nav id="nav"></nav><main id="main"></main>
 <script>
 const $=id=>document.getElementById(id), esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 let me, role='Student', data=[], dept='All';
+function popup(text,ask){
+  return new Promise(ok=>{
+    const d=document.createElement('dialog');
+    d.innerHTML=`<p>${esc(text)}</p>${ask?'<button class="alt" value="">Cancel</button> ':''}<button value="1">OK</button>`;
+    d.querySelectorAll('button').forEach(b=>b.onclick=()=>d.close(b.value));
+    d.onclose=()=>{d.remove();ok(d.returnValue=='1')};
+    document.body.appendChild(d);d.showModal();
+  });
+}
 async function api(path,body){
   const r=await fetch(path,body?{method:'POST',body:new URLSearchParams(body)}:{});
   const j=await r.json();
-  if(!r.ok){alert(j.error);if(r.status==401)loginPage();throw j.error}
+  if(!r.ok){popup(j.error);if(r.status==401)loginPage();throw j.error}
   return j;
 }
 function nav(items,on){
+    if(me&&me.role=='Lecturer')items=items.map(i=>i=='My Schedule'?'Track Upcoming Schedule':i);
+    if(me)items=[...new Set([...items,'Notifications','Profile'])];
   $('nav').innerHTML='<h2><img src="/logo/logo.png">MeetLect</h2>'+items.map(i=>`<a class="${i==on?'on':''}" onclick="go('${i}')">${i}</a>`).join('');
 }
 function go(p){
-  const pages={'Log In':loginPage,'Homepage':home,'Available Slots':home,'My Requests':mine,'Create Slot':create,'Requests':requests,'Consultation Requests':requests};
+  const pages={'Profile':profile,'Notifications':history_,'Track Upcoming Schedule':schedule,'My Schedule':schedule,'Log In':loginPage,'Homepage':home,'Available Slots':home,'My Requests':mine,'Create Slot':create,'Requests':requests,'Consultation Requests':requests};
   if(p=='Dashboard')return me.role=='Student'?home():create();
-  if(pages[p])pages[p]();else alert(p=='About'?'MeetLect: Student Consultation Booking System':p+' is not part of Version 1.');
+  if(pages[p])pages[p]();else popup(p=='About'?'MeetLect: Student Consultation Booking System':p+' is not part of Version 1.');
 }
-const top_=()=>`<div class="top" onclick="if(confirm('Log out?'))logout()">👤 ${esc(me.name)} ⌄</div>`;
+const top_=()=>`<div class="top" onclick="popup('Log out?',true).then(y=>y&&logout())">👤 ${esc(me.name)} ⌄</div>`;
 const out='<button class="red logout" onclick="logout()">⦸ Logout</button>';
 async function logout(){await api('/logout',{});loginPage()}
 function loginPage(){
+  me=null;
   nav(['Log In','About'],'Log In');
   $('main').innerHTML=`<div class="card login"><div class="hero"><img src="/logo/login.png"><h1>Welcome to MeetLect</h1><p class="sub">Book and manage consultation sessions with ease.</p></div>
   <div><h1>Log In</h1><p class="sub">Access your account to continue</p><div class="row"><button id="Student" onclick="pick('Student')">🎓 Student</button><button id="Lecturer" onclick="pick('Lecturer')">💼 Lecturer</button></div>
@@ -45,13 +58,13 @@ function loginPage(){
   pick(role);
 }
 function pick(r){role=r;for(const i of ['Student','Lecturer'])$(i).className=i==r?'':'alt'}
-async function login(){me=await api('/login',{username:$('u').value,password:$('pw').value,role});go(me.role=='Student'?'Homepage':'Create Slot')}
+async function login(){me=await api('/login',{username:$('u').value,password:$('pw').value,role});go(me.role=='Student'?'Homepage':'Create Slot');await popup('Hello, '+me.name+'. Welcome to MeetLect');notify()}
 const day=d=>new Date(d+'T00:00').toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric',weekday:'short'});
 const when=s=>{const[h,m]=s.time.split(':'),e=+h*60+ +m+s.duration;return `📅 ${day(s.date)}<br>🕘 ${h}:${m} – ${String(e/60|0).padStart(2,'0')}:${String(e%60).padStart(2,'0')}<br>📍 ${esc(s.venue)}`};
 
 async function home(){
   data=await api('/slots');dept='All';
-  nav(['Homepage','My Requests','Profile'],'Homepage');
+  nav(['Homepage','My Requests','My Schedule','Profile'],'Homepage');
   $('main').innerHTML=top_()+`<div class="row"><input id="q" placeholder="🔍 Search by lecturer, date or subject..." oninput="showList()"><input class="fit" style="width:170px" type="date" id="d" title="All Dates" onchange="showList()"><select class="fit" style="width:170px" id="t" onchange="showList()"><option value="">All Types</option><option>Face-to-Face</option><option>Online</option></select></div>
   <h1>Available Consultation</h1><p class="sub">Browse through the available consultation slots below.</p>
   ${['All','Computer Science','Mathematics','Data Science','Others'].map(c=>`<button class="chip alt" onclick="dept='${c}';showList()">${c}</button>`).join('')}<div id="list"></div>`;
@@ -68,22 +81,22 @@ function book(id){
   <div class="card row"><div>👤 <b>${esc(s.fullName)}</b><br>${esc(s.department)}</div><div>${when(s)}<br>${s.consultationType}</div></div>
   <b>Consultation Focus *</b><select id="focus"><option value="">Select consultation focus</option><option>Academic Advice</option><option>Project Guidance</option><option>Others</option></select>
   <b>Additional Note (Optional)</b><textarea id="note" rows="4" maxlength="500" placeholder="Enter any additional notes..." oninput="n.textContent=value.length"></textarea><div align="right"><span id="n">0</span>/500</div>
-  <b>Attach Relevant Documents (Optional)</b><div class="card" style="border-style:dashed;text-align:center" ondragover="event.preventDefault()" ondrop="event.preventDefault();file.files=event.dataTransfer.files">☁️ Drag and drop files here, or browse<input type="file" id="file" accept=".pdf,.doc,.docx,.png,.jpg"><small>Supported formats: PDF, DOC, DOCX, PNG, JPG (Max 5MB)</small></div>
+  <b>Attach Relevant Documents (Optional)</b><div class="card" style="border-style:dashed;text-align:center" ondragover="event.preventDefault()" ondrop="event.preventDefault();file.files=event.dataTransfer.files">☁️ Drag and drop files here, or browse<input type="file" id="file" accept=".pdf,.doc,.docx,.png,.jpg"><small>Supported formats: PDF, DOC, DOCX, PNG, JPG (Max 15MB)</small></div>
   <div align="right"><button class="alt" onclick="home()">Cancel</button> <button onclick="submit(${id})">➤ Submit Request</button></div>`;
 }
 async function submit(slotID){
-  if(!$('focus').value)return alert('Please select a consultation focus.');
+  if(!$('focus').value)return popup('Please select a consultation focus.');
   const body={slotID,note:$('focus').value+'\n'+$('note').value}, f=$('file').files[0];
   if(f){
-    if(f.size>5e6)return alert('File must be 5MB or less.');
+    if(f.size>15e6)return popup('File must be 15MB or less.');
     body.fileName=f.name;
-    body.fileData=await new Promise(done=>{const r=new FileReader();r.onload=()=>done(r.result.split(',')[1]||'');r.readAsDataURL(f)});
+    body.fileData=await readFile(f);
   }
-  await api('/book',body);alert('Consultation request submitted successfully.');mine();
+  await api('/book',body);popup('Consultation request submitted successfully.');mine();
 }
 async function mine(){
   data=await api('/myrequests');
-  nav(['Dashboard','Available Slots','My Requests'],'My Requests');
+  nav(['Dashboard','Available Slots','My Requests','My Schedule'],'My Requests');
   const n=s=>data.filter(r=>r.requestStatus==s).length;
   $('main').innerHTML=`<button class="alt" style="float:right" onclick="home()">← Back to Dashboard</button><h1>My Requests</h1><p class="sub">Track your consultation requests</p>
   <div class="row">${[['Total',data.length],['Pending',n('Pending')],['Approved',n('Approved')],['Rejected',n('Rejected')]].map(c=>`<div class="card" align="center"><h1>${c[1]}</h1>${c[0]}</div>`).join('')}</div>
@@ -92,9 +105,9 @@ async function mine(){
 }
 function cards(){
   const rows=data.filter(r=>r.fullName.toLowerCase().includes($('q').value.toLowerCase())&&(!$('st').value||r.requestStatus==$('st').value)).sort((a,b)=>($('o').value=='Newest First'?-1:1)*(a.date+a.time).localeCompare(b.date+b.time));
-  $('cols').innerHTML=[['Pending',['Pending']],['Approved',['Approved']],['Rejected / Cancelled',['Rejected','Cancelled']]].map(([t,s])=>`<div><h3>${t}</h3>${rows.filter(r=>s.includes(r.requestStatus)).map(r=>`<div class="card"><span class="badge ${r.requestStatus}">${r.requestStatus}</span><br><b>${esc(r.fullName)}</b><br>${when(r)}${r.requestStatus=='Pending'?`<br><br><button class="alt" style="width:100%;color:#b22;border-color:#b22" onclick="cancelReq(${r.requestID})">Cancel Request</button>`:''}</div>`).join('')}</div>`).join('');
+  $('cols').innerHTML=[['Pending',['Pending']],['Approved',['Approved']],['Rejected / Cancelled',['Rejected','Cancelled']]].map(([t,s])=>`<div><h3>${t}</h3>${rows.filter(r=>s.includes(r.requestStatus)).map(r=>`<div class="card"><span class="badge ${r.requestStatus}">${r.requestStatus}</span><br><b>${esc(r.fullName)}</b><br>${when(r)}${fileBox(r)}${r.requestStatus=='Pending'?`<br><br><button class="alt" style="width:100%;color:#b22;border-color:#b22" onclick="cancelReq(${r.requestID})">Cancel Request</button>`:''}</div>`).join('')}</div>`).join('');
 }
-async function cancelReq(id){if(confirm('Cancel this consultation?')){await api('/cancel',{id});alert('Consultation cancelled.');mine()}}
+async function cancelReq(id){if(await popup('Cancel this consultation?',true)){await api('/cancel',{id});popup('Consultation cancelled.');mine()}}
 
 let type='Face-to-Face';
 async function create(){
@@ -108,7 +121,7 @@ async function create(){
 function setType(t){type=t;$('f2f').className=t=='Online'?'alt':'';$('on').className=t=='Online'?'':'alt'}
 async function publish(){
   await api('/create',{date:$('date').value,start:$('start').value,end:$('end').value,capacity:$('cap').value,type,venue:$('venue').value});
-  alert('Consultation slot created.');create();
+  popup('Consultation slot created.');create();
 }
 async function requests(){
   data=await api('/pending');
@@ -124,6 +137,80 @@ function detail(i){
   <h4>Attached Files</h4>${r.attachmentID?`<a href="/file?id=${r.attachmentID}">⬇ ${esc(r.fileName)}</a>`:'No attached files.'}
   <h4>Student Message</h4><div class="card">${esc(msg.join(' '))||'-'}</div><div align="right"><button class="green" onclick="decide('approve',${r.requestID})">✓ Approve</button> <button class="red" onclick="decide('reject',${r.requestID})">✕ Reject</button></div>`;
 }
-async function decide(a,id){await api('/'+a,{id});alert('Request '+(a=='approve'?'Approved':'Rejected')+'.');requests()}
+async function decide(a,id){await api('/'+a,{id});popup('Request '+(a=='approve'?'Approved':'Rejected')+'.');requests()}
+const readFile=f=>new Promise(ok=>{const r=new FileReader();r.onload=()=>ok(r.result.split(',')[1]||'');r.readAsDataURL(f)});
+const start=r=>new Date(r.date+'T'+r.time), done=r=>+start(r)+r.duration*60000<Date.now();
+const other=r=>me.role=='Student'?r.lecturerName:r.studentName;
+function fileBox(r){
+  const link=r.attachmentID?`<br><a href="/file?id=${r.attachmentID}">⬇ ${esc(r.fileName)}</a>`:'';
+  const edit=me.role=='Student'&&['Pending','Approved'].includes(r.requestStatus)&&start(r)>Date.now();
+  return link+(edit?`<br><small>${link?'Replace':'Add'} file (max 15MB)</small><input type="file" accept=".pdf,.doc,.docx,.png,.jpg" onchange="changeFile(${r.requestID},this)">`:'');
+}
+async function changeFile(id,input){
+  const f=input.files[0];if(!f)return;
+  if(f.size>15e6)return popup('File must be 15MB or less.');
+  await api('/editfile',{id,fileName:f.name,fileData:await readFile(f)});
+  popup('File updated.');me.role=='Student'&&$('nav').querySelector('.on').textContent=='My Schedule'?schedule():mine();
+}
+let sch=[], month=new Date();
+async function schedule(){
+  sch=await api('/schedule');month=new Date();
+  if(me.role=='Student')nav(['Homepage','My Requests','My Schedule','Profile'],'My Schedule');
+  else nav(['Dashboard','Create Slot','Requests','Consultation Requests','Track Upcoming Schedule','My Schedule'],'Track Upcoming Schedule');
+  $('main').innerHTML=top_()+`<h1>Track Upcoming Schedule</h1><p class="sub">Your upcoming and past consultations.</p><button class="chip" onclick="listView()">List View</button><button class="chip alt" onclick="calendar(0)">Calendar View</button><div class="cols"><div id="view"></div><div class="card" id="det">Select a consultation to see its details.</div></div>`;
+  listView();
+}
+const entry=r=>`<div class="card" style="cursor:pointer" onclick="showSession(${r.requestID})"><span class="badge ${r.requestStatus}">${done(r)?'Done':r.requestStatus}</span><br><b>${esc(other(r))}</b><br>${when(r)}</div>`;
+function listView(){
+  $('view').innerHTML='<h3>Upcoming</h3>'+(sch.filter(r=>!done(r)).map(entry).join('')||'<p>No upcoming consultations.</p>')+'<h3>Past</h3>'+(sch.filter(r=>done(r)&&r.requestStatus=='Approved').reverse().map(entry).join('')||'<p>None yet.</p>');
+}
+function calendar(step){
+  month=new Date(month.getFullYear(),month.getMonth()+step,1);
+  const y=month.getFullYear(),m=month.getMonth(),blank=(month.getDay()+6)%7,days=new Date(y,m+1,0).getDate();
+  let cells=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(d=>`<b>${d}</b>`).join('')+'<span></span>'.repeat(blank);
+  for(let d=1;d<=days;d++){
+    const key=`${y}-${String(m+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+    cells+=`<div>${d}${sch.filter(r=>r.date==key).map(r=>`<a href="#" class="badge ${r.requestStatus}" onclick="showSession(${r.requestID});return false">${r.time.slice(0,5)}</a>`).join('')}</div>`;
+  }
+  $('view').innerHTML=`<button class="alt" onclick="calendar(-1)">‹</button> <b>${month.toLocaleDateString('en-GB',{month:'long',year:'numeric'})}</b> <button class="alt" onclick="calendar(1)">›</button><div class="week">${cells}</div>`;
+}
+async function showSession(id){
+  const r=sch.find(x=>x.requestID==id),[focus,...msg]=r.note.split('\n');
+  $('det').innerHTML=`<h3>Consultation Details</h3><b>${esc(other(r))}</b><br>${when(r)}<br>Type: ${r.consultationType}<br>Purpose: ${esc(focus)}<br>Note: ${esc(msg.join(' '))||'-'}${fileBox(r)}<div id="rev"></div>`;
+  if(done(r)&&r.requestStatus=='Approved'){
+    const list=await api('/revisions?id='+id);
+    $('rev').innerHTML='<h4>Consultation Revision</h4>'+(list.map(v=>`<div class="card"><b>${esc(v.fullName)}</b> <small>${v.createdAt.slice(0,16)}</small><br>${esc(v.content)}</div>`).join('')||'<p>No revision notes yet.</p>')+`<textarea id="txt" rows="3" maxlength="1000" placeholder="Add a note for future reference..."></textarea><button onclick="addRevision(${id})">Add Revision</button>`;
+  }
+}
+async function addRevision(id){await api('/revision',{id,content:$('txt').value});showSession(id)}
+async function notify(){
+  if(me)(await api('/notifications')).forEach(n=>popup('🔔 '+n.message));
+}
+const menu=()=>me.role=='Student'?['Homepage','My Requests','My Schedule']:['Dashboard','Create Slot','Requests','Consultation Requests','Track Upcoming Schedule','My Schedule'];
+async function history_(){
+  const list=await api('/history');
+  nav(menu(),'Notifications');
+  $('main').innerHTML=top_()+'<h1>Notifications</h1><p class="sub">Your previous notifications.</p>'+(list.map(n=>`<div class="card">🔔 ${esc(n.message)}<br><small>${n.createdAt.slice(0,16)}</small></div>`).join('')||'<p>No notifications yet.</p>');
+}
+async function profile(){
+  const p=await api('/profile');
+  nav(menu(),'Profile');
+  const info=me.role=='Student'?[['Matric Number',p.matric],['Course',p.programme]]:[['Department',p.department]];
+  $('main').innerHTML=top_()+`<h1>Profile</h1><p class="sub">Your account details.</p><div class="card" style="max-width:520px">
+  <div style="text-align:center;font-size:80px">${p.hasPhoto?`<img src="/photo?t=${Date.now()}" style="width:130px;height:130px;border-radius:50%;object-fit:cover">`:'👤'}</div>
+  ${[['Full Name',p.fullName],...info].map(([k,v])=>`<p><b>${k}</b><br>${esc(v)}</p>`).join('')}
+  <b>Age</b><input type="number" id="age" min="16" max="100" value="${p.age??''}">
+  <b>Profile Picture (PNG or JPG, max 2MB)</b><input type="file" id="pic" accept=".png,.jpg,.jpeg">
+  <button onclick="saveProfile()">Save Profile</button></div>`;
+}
+async function saveProfile(){
+  const body={age:$('age').value}, f=$('pic').files[0];
+  if(f){
+    if(f.size>2e6)return popup('The picture must be 2MB or less.');
+    body.fileName=f.name;body.fileData=await readFile(f);
+  }
+  await api('/profile',body);popup('Profile saved.');profile();
+}
+setInterval(notify,30000);
 loginPage();
 </script></body></html>
