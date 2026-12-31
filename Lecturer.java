@@ -4,7 +4,6 @@ import java.time.*;
 import java.util.*;
 
 public class Lecturer extends User {
-    private String department;
     public Lecturer(String u, String p) { 
         super(u, p); 
     }
