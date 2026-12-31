@@ -10,3 +10,7 @@ INSERT INTO user VALUES('student1',SHA2('pass123',256),'Nur Aisyah Binti Rahman'
 INSERT INTO student VALUES('student1','304812','Bachelor in Linguistics and Information Technology');
 INSERT INTO lecturer VALUES('lecturer1','Computer Science');
 INSERT INTO consultationslot(lecturer_username,date,time,venue,duration,consultationType,capacity) VALUES('lecturer1',CURDATE()+INTERVAL 7 DAY,'10:00','Room B2-05',60,'Face-to-Face',1);
+CREATE TABLE IF NOT EXISTS consultationrevision(revisionID INT AUTO_INCREMENT PRIMARY KEY, requestID INT, username VARCHAR(30), content VARCHAR(1000), createdAt TIMESTAMP DEFAULT CURRENT_TIMESTAMP, FOREIGN KEY(requestID) REFERENCES consultationrequest(requestID), FOREIGN KEY(username) REFERENCES user(username));
+CREATE TABLE IF NOT EXISTS notification(notificationID INT AUTO_INCREMENT PRIMARY KEY, username VARCHAR(30), message VARCHAR(300), isRead BOOLEAN DEFAULT FALSE, FOREIGN KEY(username) REFERENCES user(username));
+ALTER TABLE user ADD COLUMN IF NOT EXISTS age INT, ADD COLUMN IF NOT EXISTS photo VARCHAR(100);
+ALTER TABLE notification ADD COLUMN IF NOT EXISTS createdAt TIMESTAMP DEFAULT CURRENT_TIMESTAMP;
